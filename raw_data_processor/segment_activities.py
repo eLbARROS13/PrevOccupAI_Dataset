@@ -170,6 +170,10 @@ def segment_activities(sensor_data_df: pd.DataFrame, activity: str, plot_after_s
         if axis in sensor_data_df.columns:
             acc = sensor_data_df[axis].to_numpy()
             if convert_adc:
+                # DEBUG: Print raw ADC values before conversion
+                print(f"    Raw {axis} ADC: min={acc.min():.0f}, max={acc.max():.0f}, mean={acc.mean():.0f}, unique_vals={len(np.unique(acc))}")
+                print(f"    Raw {axis} first 5 values: {acc[:5]}")
+                
                 acc = adc_to_acceleration(acc, n_bits=adc_bits, g_range=adc_g_range)
                 sensor_data_df[axis] = acc
                 print(f"    Converted {axis}: min={acc.min():.3f}, max={acc.max():.3f}, mean={acc.mean():.3f} m/s²")
@@ -199,15 +203,27 @@ def segment_activities(sensor_data_df: pd.DataFrame, activity: str, plot_after_s
         z_acc, sensor_data_df = _remove_synchronization_jump(z_acc, sensor_data_df,
                                                              jump_offset_seconds=SECONDS_AFTER_SYNC_JUMP_SIT, fs=fs,
                                                              plot=False)
-        # Disable post-sync plot for faster processing
-        # if plot_after_sync_jump:
-        #     fig, ax = plt.subplots(figsize=(10, 3))
-        #     ax.plot(np.arange(len(z_acc)) / fs, z_acc, color='tab:orange', label=f'{file_id or activity} (sync removed)')
-        #     ax.set_title(f"z_ACC after sync jump removal: {file_id or activity}")
-        #     ax.set_xlabel("Time (s)")
-        #     ax.set_ylabel("Acceleration (m/s²)")
-        #     plt.legend()
-        #     plt.show()
+        
+        # Plot the sitting signal with a single segment line (if plotting is enabled)
+        if plot_segments:
+            print(f"[DEBUG] Plotting sitting activity: {file_id or activity}")
+            
+            fig, ax = plt.subplots(figsize=(10, 3))
+            ax.plot(np.arange(len(sensor_data_df[Z_ACC])) / fs, sensor_data_df[Z_ACC], color='teal', label=f'{file_id or activity} (sitting)')
+            # Add a single segment line at the beginning to show the entire sitting period
+            ax.axvline(x=0, color='C0', linestyle='--', label='Sitting segment start')
+            ax.axvline(x=len(sensor_data_df[Z_ACC])/fs, color='C0', linestyle=':', label='Sitting segment end')
+            ax.set_title(f"Segmentation: {file_id or activity} (Sitting)")
+            ax.set_xlabel("Time (s)")
+            ax.set_ylabel("Acceleration (m/s²)")
+            ax.legend()
+            
+            plt.show()
+            # Optional: save to file as well
+            if file_id:
+                plt.savefig(f'segmentation_{file_id}.png', dpi=150, bbox_inches='tight')
+            plt.close()
+        
         # no further segmentation needed for sitting activity
         return [sensor_data_df]
     else:
@@ -291,6 +307,9 @@ def segment_activities(sensor_data_df: pd.DataFrame, activity: str, plot_after_s
 
     # Plot segmentation lines on the signal
     if plot_segments and len(task_indices) > 0:
+        # debug print
+        print(f"[DEBUG] Plotting {len(task_indices)} segments for activity '{activity}'.")
+        
         fig, ax = plt.subplots(figsize=(10, 3))
         ax.plot(np.arange(len(sensor_data_df[Z_ACC])) / fs, sensor_data_df[Z_ACC], color='teal', label=f'{file_id or activity} (segmented)')
         for idx, (start_idx, stop_idx) in enumerate(task_indices):
@@ -304,15 +323,11 @@ def segment_activities(sensor_data_df: pd.DataFrame, activity: str, plot_after_s
         by_label = dict(zip(labels, handles))
         ax.legend(by_label.values(), by_label.keys())
         
-        # Use non-blocking plotting for production runs
-        if file_id and 'test' not in str(file_id).lower():
-            # Production mode: save plot and don't block
+        plt.show()
+        # Optional: save to file as well
+        if file_id:
             plt.savefig(f'segmentation_{file_id}.png', dpi=150, bbox_inches='tight')
-            plt.close()
-        else:
-            # Test mode: show plot for inspection
-            plt.show()
-            plt.close('all')  # Free memory after segmentation plot
+        plt.close()
 
     # cut the tasks out of the DataFrame
     for idx, (start_idx, stop_idx) in enumerate(task_indices):
@@ -321,7 +336,7 @@ def segment_activities(sensor_data_df: pd.DataFrame, activity: str, plot_after_s
         seg.name = seg_name
         segmented_tasks.append(seg)
 
-    return segmented_tasks
+    return segmented_tasks 
 
 
 def crop_segments(segmented_tasks, fs=1000, n_seconds=2):

@@ -18,6 +18,7 @@ _skip_mvc_folder(...): Helper to skip mvc folders.
 # ------------------------------------------------------------------------------------------------------------------- #
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib
 import os
 import logging
 from typing import List, Optional, Tuple
@@ -611,6 +612,44 @@ def _plot_cropped_tasks(segmented_tasks: List[pd.DataFrame], subject_id: str, ac
     if not segmented_tasks:
         return
     
+    # DEBUG: Check x_ACC values before plotting
+    print(f"\n=== DEBUG: x_ACC Analysis for {subject_id} - {activity_name} ===")
+    for i, task_df in enumerate(segmented_tasks):
+        if task_df.empty:
+            continue
+            
+        print(f"\nSegment {i+1} ({len(task_df)} samples):")
+        for axis in ['x_ACC', 'y_ACC', 'z_ACC']:
+            if axis in task_df.columns:
+                values = task_df[axis].values
+                min_val = np.asarray(values).min()
+                max_val = np.asarray(values).max()
+                mean_val = np.asarray(values).mean()
+                std_val = np.asarray(values).std()
+                unique_vals = len(np.unique(np.asarray(values)))
+
+                print(f"  {axis}:")
+                print(f"    Range: {min_val:.3f} to {max_val:.3f} m/s²")
+                print(f"    Mean: {mean_val:.3f}, Std: {std_val:.3f}")
+                print(f"    Unique values: {unique_vals}")
+                
+                # Check if values are suspiciously constant
+                if std_val < 0.01:
+                    print(f"    ⚠️  WARNING: {axis} appears nearly constant!")
+                
+                # Check if values are suspiciously large
+                if abs(mean_val) > 50:  # Much larger than gravity
+                    print(f"    ⚠️  WARNING: {axis} has suspiciously large values!")
+                    
+                # Sample a few raw values for inspection
+                sample_vals = values[:5] if len(values) >= 5 else values
+                print(f"    First 5 values: {sample_vals}")
+            else:
+                print(f"  {axis}: Column not found!")
+    
+    print("=" * 60)
+    
+    # Rest of your existing plotting code...
     fig, axes = plt.subplots(len(segmented_tasks), 1, figsize=(12, 3 * len(segmented_tasks)))
     if len(segmented_tasks) == 1:
         axes = [axes]
@@ -621,28 +660,27 @@ def _plot_cropped_tasks(segmented_tasks: List[pd.DataFrame], subject_id: str, ac
         if task_df.empty:
             continue
         ax = axes[i]
-        # Plot accelerometer data by column name only
-        if 'time' in task_df.columns:
-            time_data = task_df['time'].values
-        else:
-            time_data = np.arange(len(task_df))
+        
+        # Create proper time axis in seconds (always start from 0)
+        fs = 1000  # Sampling frequency
+        time_data = np.arange(len(task_df)) / fs
+        
+        # Plot accelerometer data
         for axis in ['x_ACC', 'y_ACC', 'z_ACC']:
             if axis in task_df.columns:
                 ax.plot(time_data, task_df[axis].values, label=axis.upper(), alpha=0.7)
             else:
                 print(f"Warning: {axis} not found in segment {i+1}, skipping plot for this axis.")
+        
         ax.set_title(f'Segment {i+1} ({len(task_df)} samples)')
-        ax.set_xlabel('Time' if 'time' in task_df.columns else 'Sample')
-        ax.set_ylabel('Acceleration')
+        ax.set_xlabel('Time (seconds)')
+        ax.set_ylabel('Acceleration (m/s²)')
         ax.legend()
         ax.grid(True, alpha=0.3)
     
     plt.tight_layout()
-    import matplotlib
-    print(f"[DEBUG] matplotlib backend: {matplotlib.get_backend()}")
-    plt.show(block=True)
-    plt.close('all')  # Free memory
-    print(f"[DEBUG] plt.show() called for {subject_id} - {activity_name}")
+    plt.show()
+    print(f"[DEBUG] Plot displayed for {subject_id} - {activity_name}")
 
 
 def create_mban_dataset_summary(output_path: str) -> None:

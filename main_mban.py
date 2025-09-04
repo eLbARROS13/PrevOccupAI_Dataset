@@ -40,8 +40,8 @@ OUTPUT_FOLDER_PATH = '/Volumes/USB DISK/Backup PrevOccupAI data/Prevoccupai_HAR/
 
 # Processing parameters
 CROP_SECONDS = 5           # Seconds to crop from beginning and end of each segment
-PLOT_SEGMENTS = False      # Set to True ONLY for debugging specific files (will block execution!)
-PLOT_CROPPED = False       # Set to True to visualize final cropped segments
+PLOT_SEGMENTS = True      # Set to True ONLY for debugging specific files (will block execution!)
+PLOT_CROPPED = True       # Set to True to visualize final cropped segments
 
 # ------------------------------------------------------------------------------------------------------------------- #
 # helper functions

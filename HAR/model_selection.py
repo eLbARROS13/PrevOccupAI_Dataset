@@ -124,7 +124,7 @@ def perform_model_selection(data_path: str, balancing_type: str, window_size_sam
 
 
 def train_production_model(data_path: str, num_features_retain: int, balancing_type: str, norm_type: str,
-                           window_size_samples: int) -> None:
+                           window_size_samples: int, best_model_name: str = "Random Forest") -> None:
     """
     Trains the production model by performing a final hyperparameter tuning. The trained model is then evaluated on the
     test set.
@@ -138,6 +138,7 @@ def train_production_model(data_path: str, num_features_retain: int, balancing_t
                          None: no balancing applied. Default: None
     :param norm_type: the normalization type used on the windowed data. Can either be 'minmax', 'std', or 'none'
     :param window_size_samples: the number of samples per window. Used for creating folder and file names.
+    :param best_model_name: name of the best model to use for production ('Random Forest', 'KNN', or 'SVM')
     :return: None
     """
 
@@ -189,7 +190,8 @@ def train_production_model(data_path: str, num_features_retain: int, balancing_t
 
     # evaluate production model
     if X_test is not None:
-        _evaluate_production_model(X_train, y_train, X_test, y_test, subject_ids_train, subject_ids_test, window_size_samples, cv_splits=2)
+        _evaluate_production_model(X_train, y_train, X_test, y_test, subject_ids_train, subject_ids_test, 
+                                 window_size_samples, best_model_name, cv_splits=2)
     else:
         print("Error: X_test is None after feature selection")
 
@@ -244,7 +246,8 @@ def _evaluate_models(X_train: pd.DataFrame, y_train: pd.Series, subject_ids_trai
 
 def _evaluate_production_model(X_train: pd.DataFrame, y_train: pd.Series,
                                X_test: pd.DataFrame, y_test: pd.Series, subject_ids_train: pd.Series,
-                               subject_ids_test: pd.Series, window_size_samples: int, cv_splits: int = 5) -> None:
+                               subject_ids_test: pd.Series, window_size_samples: int, 
+                               best_model_name: str, cv_splits: int = 5) -> None:
     """
     Performs a final hyperparameter tuning on the production model that was chosen based on the results from
     evaluate_models(...) and evaluates the model on the test data.
@@ -255,16 +258,53 @@ def _evaluate_production_model(X_train: pd.DataFrame, y_train: pd.Series,
     :param subject_ids_train: pandas.Series containing the train subject IDs
     :param subject_ids_test: pandas.Series containing the test subject IDs
     :param window_size_samples: the number of samples per window. Used for creating folder and file names.
+    :param best_model_name: name of the best model selected from nested CV ('Random Forest', 'KNN', or 'SVM')
     :param cv_splits: the number of cross-validation splits for the gridsearch. Default: 5
     :return: None
     """
 
-    # define estimator and hyperparameters
-    estimator = RandomForestClassifier(random_state=RANDOM_SEED)
+    # Define model configurations based on the best model selected
+    model_configs = {
+        RF: {
+            'estimator': RandomForestClassifier(random_state=RANDOM_SEED),
+            'param_grid': {
+                "criterion": ['gini', 'entropy'],
+                "n_estimators": [50, 100, 500, 1000],
+                "max_depth": [2, 5, 10, 20, 30]
+            }
+        },
+        KNN: {
+            'estimator': Pipeline([(STD_STEP, StandardScaler()), (KNN, KNeighborsClassifier(algorithm='ball_tree'))]),
+            'param_grid': {
+                f'{KNN}__n_neighbors': list(range(1, 15)),
+                f'{KNN}__p': [1, 2]
+            }
+        },
+        SVM: {
+            'estimator': Pipeline([(STD_STEP, StandardScaler()), (SVM, SVC(random_state=RANDOM_SEED))]),
+            'param_grid': [
+                {
+                    f'{SVM}__kernel': ['rbf'],
+                    f'{SVM}__C': np.power(10., np.arange(-4, 4)),
+                    f'{SVM}__gamma': np.power(10., np.arange(-5, 0))
+                },
+                {
+                    f'{SVM}__kernel': ['linear'],
+                    f'{SVM}__C': np.power(10., np.arange(-4, 4))
+                }
+            ]
+        }
+    }
 
-    param_grid = {"criterion": ['gini', 'entropy'],
-                  "n_estimators": [50, 100, 500, 1000],
-                  "max_depth": [2, 5, 10, 20, 30]}
+    # Get the configuration for the best model
+    if best_model_name not in model_configs:
+        raise ValueError(f"Unsupported model: {best_model_name}. Must be one of {list(model_configs.keys())}")
+    
+    config = model_configs[best_model_name]
+    estimator = config['estimator']
+    param_grid = config['param_grid']
+
+    print(f"Training production model: {best_model_name}")
 
     # perform hyperparameter tuning
     model = tune_production_model(X=X_train, y=y_train, subject_ids=subject_ids_train,
@@ -277,14 +317,14 @@ def _evaluate_production_model(X_train: pd.DataFrame, y_train: pd.Series,
     out_path = create_dir(project_path, os.path.join("HAR", "production_models", f"{window_size_samples}_w_size"))
 
     # get train and test accuracy
-    _test_all_subjects(model, window_size_samples, X_train, X_test, y_train, y_test, out_path)
+    _test_all_subjects(model, window_size_samples, X_train, X_test, y_train, y_test, out_path, best_model_name)
 
     # test the model on each subject individually
-    _test_individually(model, window_size_samples, X_test, y_test, subject_ids_test, out_path)
+    _test_individually(model, window_size_samples, X_test, y_test, subject_ids_test, out_path, best_model_name)
 
 
 def _test_all_subjects(model, window_size_samples: int, X_train: pd.DataFrame, X_test: pd.DataFrame,
-                       y_train: pd.Series, y_test: pd.Series, out_path: str) -> None:
+                       y_train: pd.Series, y_test: pd.Series, out_path: str, model_name: str) -> None:
     """
     Tests the model (Random Forest) on the data from all subjects in the test set. Generates and saves a confusion matrix
     as well as the model.
@@ -312,13 +352,13 @@ def _test_all_subjects(model, window_size_samples: int, X_train: pd.DataFrame, X
     disp.ax_.set_title(f"Confusion Matrix | Test set | Accuracy: {test_acc * 100: .2f} %")
     disp.figure_.savefig(os.path.join(out_path, f"ConfusionMatrix_{window_size_samples}_w_size.png"))
 
-    # save model
-    model_path = os.path.join(out_path, f"HAR_model_{window_size_samples}.joblib")
+    # save model with model name
+    model_path = os.path.join(out_path, f"HAR_model_{model_name}_{window_size_samples}.joblib")
     joblib.dump(model, model_path)
 
 
 def _test_individually(model, window_size_samples: int, X_test: pd.DataFrame, y_test: pd.Series,
-                       subject_ids_test: pd.Series, out_path:str) -> None:
+                       subject_ids_test: pd.Series, out_path: str, model_name: str) -> None:
     """
     Test the model on each test subject individually. Generates and saves the confusion matrices of each test subject.
     :param model: RandomForestClassifier

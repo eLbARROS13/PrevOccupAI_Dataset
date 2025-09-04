@@ -538,6 +538,11 @@ def _load_mban_file(folder_path: str, file_name: str, file_id: str) -> pd.DataFr
         # Read the OpenSignals file, skipping header rows
         sensor_df = pd.read_csv(file_path, delimiter='\t', header=None, skiprows=3)
         
+        # DEBUG: Check file structure
+        print(f"    DEBUG - File {file_name}:")
+        print(f"      Shape: {sensor_df.shape}")
+        print(f"      First row: {sensor_df.iloc[0].values[:10]}")  # First 10 columns of first row
+        
         # Check if we have enough columns
         required_cols = [MBAN_NSEQ_COL, MBAN_X_ACC_COL, MBAN_Y_ACC_COL, MBAN_Z_ACC_COL]
         if sensor_df.shape[1] <= max(required_cols):
@@ -546,6 +551,12 @@ def _load_mban_file(folder_path: str, file_name: str, file_id: str) -> pd.DataFr
         
         # Extract relevant columns: nSeq, xACC, yACC, zACC
         extracted_data = sensor_df.iloc[:, required_cols].copy()
+        
+        # DEBUG: Check extracted columns
+        print(f"      Extracted columns {required_cols}:")
+        for i, col_idx in enumerate(required_cols):
+            col_data = sensor_df.iloc[:, col_idx]
+            print(f"        Col {col_idx}: min={col_data.min():.0f}, max={col_data.max():.0f}, unique={len(col_data.unique())}")
         
         # Set column names with file identifier
         column_names = [

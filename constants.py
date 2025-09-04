@@ -76,11 +76,15 @@ SUB_ACTIVITIES_WALK_LABELS = [CLASS_WALK_SLOW, CLASS_WALK_MEDIUM, CLASS_WALK_FAS
 
 MAIN_CLASS_KEY = 'main_class'
 ACTIVITY_MAIN_SUB_CLASS = \
-    {SIT: {MAIN_CLASS_KEY: CLASS_SIT, SIT_SUB: CLASS_SIT},
-     STAND: {MAIN_CLASS_KEY: CLASS_STAND, STILL: CLASS_STAND_STILL, TALK: CLASS_STAND_TALK},
-     CABINETS: {MAIN_CLASS_KEY: CLASS_STAND, COFFEE: CLASS_STAND_COFFEE, FOLDERS: CLASS_STAND_FOLDERS},
-     WALK: {MAIN_CLASS_KEY: CLASS_WALK, SLOW: CLASS_WALK_SLOW, MEDIUM: CLASS_WALK_MEDIUM, FAST: CLASS_WALK_FAST},
-     STAIRS: {MAIN_CLASS_KEY: CLASS_WALK, UP: CLASS_WALK_STAIRS_UP, DOWN: CLASS_WALK_STAIRS_DOWN}
+    {SIT: {MAIN_CLASS_KEY: CLASS_SIT, SIT_SUB: CLASS_SIT, SIT: CLASS_SIT},  # Added 'sitting' as sub-activity key
+     STAND: {MAIN_CLASS_KEY: CLASS_STAND, STILL: CLASS_STAND_STILL, TALK: CLASS_STAND_TALK, 
+             'stand_still': CLASS_STAND_STILL, 'stand_conversing': CLASS_STAND_TALK},  # Added mBAN sub-activities
+     CABINETS: {MAIN_CLASS_KEY: CLASS_STAND, COFFEE: CLASS_STAND_COFFEE, FOLDERS: CLASS_STAND_FOLDERS,
+                'drink_coffee': CLASS_STAND_COFFEE, 'moving_objects': CLASS_STAND_FOLDERS},  # Added mBAN sub-activities
+     WALK: {MAIN_CLASS_KEY: CLASS_WALK, SLOW: CLASS_WALK_SLOW, MEDIUM: CLASS_WALK_MEDIUM, FAST: CLASS_WALK_FAST,
+            'walk_slow': CLASS_WALK_SLOW, 'walk_medium': CLASS_WALK_MEDIUM, 'walk_fast': CLASS_WALK_FAST},  # Added mBAN sub-activities
+     STAIRS: {MAIN_CLASS_KEY: CLASS_WALK, UP: CLASS_WALK_STAIRS_UP, DOWN: CLASS_WALK_STAIRS_DOWN,
+              'stairs_up': CLASS_WALK_STAIRS_UP, 'stairs_down': CLASS_WALK_STAIRS_DOWN}  # Added mBAN sub-activities
      }
 # ------------------------------------------------------------------------------------------------------------------- #
 # supported file types
@@ -107,8 +111,35 @@ FEATURE_COLS_KEY = 'feature_cols'
 MAIN_LABEL_KEY = 'main_label'
 SUB_LABEL_KEY = 'sub_label'
 
-
 # ------------------------------------------------------------------------------------------------------------------- #
 # random seed
 # ------------------------------------------------------------------------------------------------------------------- #
 RANDOM_SEED = 42
+
+# ------------------------------------------------------------------------------------------------------------------- #
+# mBAN specific constants
+# ------------------------------------------------------------------------------------------------------------------- #
+
+# mBAN MAC addresses for device identification
+MBAN_MAC_ADDRESS = {
+    '84FD27E506E8': 'mban',
+    '588E81A24A27': 'mban',
+    # Add more MAC addresses as needed
+}
+
+# mBAN sampling frequency
+MBAN_FS = 1000
+
+# mBAN OpenSignals file column indices (0-based)
+# File structure: ["nSeq","DI","gEMG","gACC","gACC","gACC","pMAG","pMAG","pMAG"]
+#                    0     1    2      3      4      5      6      7      8
+MBAN_NSEQ_COL = 0      # nSeq column index
+MBAN_X_ACC_COL = 3     # X accelerometer column index (first gACC)
+MBAN_Y_ACC_COL = 4     # Y accelerometer column index (second gACC)
+MBAN_Z_ACC_COL = 5     # Z accelerometer column index (third gACC)
+
+# mBAN column names
+MBAN_NSEQ = 'nSeq'
+MBAN_X_ACC = 'x_ACC'
+MBAN_Y_ACC = 'y_ACC'
+MBAN_Z_ACC = 'z_ACC'
