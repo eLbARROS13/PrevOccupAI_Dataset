@@ -93,7 +93,7 @@ def generate_mban_segmented_dataset(raw_data_path: str, output_path: str,
     
     # Process each subject
     total_segments = 0
-    for subject_id in tqdm(subject_folders, desc="Processing subjects"):
+    for subject_id in tqdm(["P002"], desc="Processing subjects"):
         subject_path = os.path.join(acquisitions_path, subject_id)
         # Skip mvc folder
         if subject_id.lower() == 'mvc':
@@ -138,9 +138,9 @@ def _get_subject_specific_params(subject_id: str, activity_name: str) -> dict:
     # P002: Clear 8-segment pattern in stairs, needs ultra-sensitive detection
     if subject_id == 'P002' and activity_name == 'stairs':
         return {
-            'onset_threshold': 0.00002,  # Ultra-low for maximum sensitivity
-            'envelope_param': 4,         # Minimal smoothing
-            'min_segment_length_seconds': 3
+            'onset_threshold': 0.12,   # Much lower - 24% of max envelope
+            'envelope_param': 20,      # Smaller window for more dynamic response
+            'min_segment_length_seconds': 1  # Very short minimum - allow 1s segments
         }
     
     # P003: Multi-activity optimizations

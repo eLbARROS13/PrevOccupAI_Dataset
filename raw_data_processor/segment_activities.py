@@ -475,6 +475,11 @@ def _walking_onset_detection(y_acc: np.ndarray, threshold: float, fs: int = 1000
     # get the envelope of the signal
     acc_env = get_envelope(y_acc, envelope_type=envelope_type, type_param=envelope_param, fs=fs)
 
+    # Ensure all arrays have the same length
+    min_length = min(len(y_acc), len(acc_env))
+    y_acc = y_acc[:min_length]
+    acc_env = acc_env[:min_length]
+
     # binarize the signal
     binary_onset = (acc_env >= threshold).astype(int)
 
@@ -483,6 +488,62 @@ def _walking_onset_detection(y_acc: np.ndarray, threshold: float, fs: int = 1000
 
     # remove short segments
     task_indices = _remove_short_segments(task_indices, min_segment_length_seconds*fs)
+
+    # SIMPLE THREE-SUBPLOT APPROACH FOR CLEAR VISUALIZATION
+    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(15, 10), sharex=True)
+    
+    # Create time axis for better visualization - use the shortest array length for safety
+    plot_length = min(len(y_acc), len(acc_env), len(binary_onset))
+    time_axis = np.arange(plot_length) / fs
+    
+    # Ensure all arrays are the same length for plotting
+    y_acc_plot = y_acc[:plot_length]
+    acc_env_plot = acc_env[:plot_length]
+    binary_onset_plot = binary_onset[:plot_length]
+
+    # DEBUG: Print signal ranges to understand what we're plotting
+    print(f"[DEBUG PLOT] y_acc range: {y_acc_plot.min():.6f} to {y_acc_plot.max():.6f}")
+    print(f"[DEBUG PLOT] acc_env range: {acc_env_plot.min():.6f} to {acc_env_plot.max():.6f}")
+    print(f"[DEBUG PLOT] binary_onset range: {binary_onset_plot.min():.6f} to {binary_onset_plot.max():.6f}")
+    print(f"[DEBUG PLOT] threshold value: {threshold}")
+    print(f"[DEBUG PLOT] Number of detected segments: {len(task_indices)}")
+    print(f"[DEBUG PLOT] Array lengths: y_acc={len(y_acc_plot)}, acc_env={len(acc_env_plot)}, binary_onset={len(binary_onset_plot)}, time_axis={len(time_axis)}")
+    
+    # SINGLE PLOT WITH ALL SIGNALS OVERLAID
+    plt.figure(figsize=(15, 8))
+    plt.clf()  # Clear any previous plots
+    
+    # Normalize signals for better visualization
+    y_acc_norm = y_acc_plot / y_acc_plot.max() if y_acc_plot.max() > 0 else y_acc_plot
+    acc_env_norm = acc_env_plot / acc_env_plot.max() if acc_env_plot.max() > 0 else acc_env_plot
+    threshold_norm = threshold / acc_env_plot.max() if acc_env_plot.max() > 0 else threshold
+    
+    # Plot all signals in one plot
+    plt.plot(time_axis, y_acc_norm, color='blue', linewidth=1, alpha=0.7, label=f'abs(y_acc) [max={y_acc_plot.max():.3f}]')
+    plt.plot(time_axis, acc_env_norm, color='green', linewidth=3, label=f'envelope [max={acc_env_plot.max():.3f}]')
+    plt.plot(time_axis, binary_onset_plot, color='orange', linewidth=4, label='binary_onset (0/1)')
+    plt.axhline(y=threshold_norm, color='red', linestyle='--', linewidth=2, label=f'threshold={threshold:.3f}')
+    
+    # Add detected segments as colored background regions
+    colors = ['purple', 'brown', 'pink', 'gray', 'olive', 'cyan']
+    for i, (start, end) in enumerate(task_indices):
+        color = colors[i % len(colors)]
+        plt.axvspan(start/fs, end/fs, alpha=0.2, color=color, 
+                   label=f'Segment {i+1}: {start/fs:.1f}-{end/fs:.1f}s')
+    
+    plt.title(f'🔍 Onset Detection Analysis (threshold={threshold}, envelope_param={envelope_param}) | Segments: {len(task_indices)}', fontsize=14)
+    plt.xlabel('Time (seconds)', fontsize=12)
+    plt.ylabel('Normalized Amplitude', fontsize=12)
+    plt.grid(True, alpha=0.3)
+    plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=10)
+    plt.ylim(-0.1, 1.1)  # Ensure all signals are visible
+    plt.tight_layout()
+    
+    # Show the plot and keep it open
+    plt.show()
+    
+    print(f"[DEBUG] Onset detection plot displayed with threshold={threshold}")
+    print(f"[DEBUG] Detected {len(task_indices)} segments with durations: {[(start/fs, end/fs, (end-start)/fs) for start, end in task_indices]}")  
 
     return task_indices
 
@@ -611,3 +672,57 @@ def _get_task_indices_peaks(jump_indices: np.ndarray, fs: int = 1000) -> List[Tu
             task_end.append(jump_idx - SECONDS_STILL * fs)
 
     return list(zip(task_start, task_end))
+
+
+def test_parameters_interactively(y_acc: np.ndarray, fs: int = 1000):
+    """
+    Quick test function to try different parameters without running the full pipeline.
+    Use this for rapid parameter tuning!
+    
+    Usage:
+    >>> # Load your data first, then:
+    >>> test_parameters_interactively(y_acc_data)
+    """
+    import matplotlib.pyplot as plt
+    # get_envelope is already imported at the top of this file
+    
+    print("🧪 INTERACTIVE PARAMETER TESTING")
+    print("================================")
+    
+    # Test different parameter combinations
+    test_params = [
+        {'threshold': 0.025, 'envelope_param': 50},  # Close to suggested
+        {'threshold': 0.050, 'envelope_param': 50},  # Slightly higher
+        {'threshold': 0.075, 'envelope_param': 100}, # Original envelope param
+        {'threshold': 0.100, 'envelope_param': 50},  # Higher threshold
+    ]
+    
+    for params in test_params:
+        threshold = params['threshold']
+        envelope_param = params['envelope_param']
+        
+        # Process the signal
+        y_acc_abs = np.abs(y_acc)
+        acc_env = get_envelope(y_acc_abs, envelope_type='rms', type_param=envelope_param, fs=fs)
+        
+        # Ensure same length
+        min_length = min(len(y_acc_abs), len(acc_env))
+        y_acc_abs = y_acc_abs[:min_length]
+        acc_env = acc_env[:min_length]
+        
+        # Apply threshold
+        binary_onset = (acc_env >= threshold).astype(int)
+        task_indices = _get_task_indices_onset(binary_onset)
+        task_indices = _remove_short_segments(task_indices, 8*fs)  # 8 second minimum
+        
+        print(f"=== TESTING: threshold={threshold}, envelope_param={envelope_param} ===")
+        print(f"  → Detected {len(task_indices)} segments")
+        print(f"  → Envelope range: {acc_env.min():.6f} to {acc_env.max():.6f}")
+        if len(task_indices) > 0:
+            durations = [(end-start)/fs for start, end in task_indices]
+            print(f"  → Segment durations: {[f'{d:.1f}s' for d in durations]}")
+        print(f"   If you like these results, use: onset_threshold={threshold}, envelope_param={envelope_param}")
+        print()
+    
+    print("💡 TIP: If you want 8 segments and are getting fewer, try LOWER threshold values!")
+    print("💡 TIP: If you're getting too many segments, try HIGHER threshold values!")
