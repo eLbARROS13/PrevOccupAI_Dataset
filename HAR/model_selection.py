@@ -21,6 +21,11 @@ _test_individually(...) Tests the production model on each subject individually
 # imports
 # ------------------------------------------------------------------------------------------------------------------- #
 import os
+
+import matplotlib
+
+matplotlib.use('Agg')
+
 import numpy as np
 import pandas as pd
 import joblib
@@ -55,7 +60,8 @@ ESTIMATOR = 'estimator'
 # ------------------------------------------------------------------------------------------------------------------- #
 # public functions
 # ------------------------------------------------------------------------------------------------------------------- #
-def perform_model_selection(data_path: str, balancing_type: str, window_size_samples: int) -> None:
+def perform_model_selection(data_path: str, balancing_type: str, window_size_samples: int,
+                            norm_types: list[str] | None = None) -> None:
     """
     Evaluates 3 different models (Random Forest, KNN, and SVM)  using a nested cross-validation to select which of
     these models is used for production. The model selection is only performed on the training data.
@@ -70,15 +76,25 @@ def perform_model_selection(data_path: str, balancing_type: str, window_size_sam
     :return: None
     """
 
-    for norm_type in ['none', 'minmax', 'standard']:
+    norm_types = norm_types or ['none', 'minmax', 'standard']
+
+    processed_norms = []
+
+    for norm_type in norm_types:
 
         print(f'norm_type: {norm_type}')
 
         # path to feature folder
         feature_data_folder = os.path.join(data_path, f"w_{window_size_samples}_sc_{norm_type}")
 
+        if not os.path.exists(feature_data_folder):
+            print(f"Skipping norm_type '{norm_type}' - folder not found at {feature_data_folder}")
+            continue
+
         # load feature, labels, and subject IDs
         X, y_main, y_sub, subject_ids = load_features(feature_data_folder, balance_data=balancing_type)
+
+        processed_norms.append(norm_type)
 
         # split of train and test set
         splitter = GroupShuffleSplit(test_size=0.2, n_splits=1, random_state=RANDOM_SEED)
@@ -122,9 +138,15 @@ def perform_model_selection(data_path: str, balancing_type: str, window_size_sam
             # evaluate the models using main_class labels
             _evaluate_models(X_train, y_train, subject_ids_train, norm_type=norm_type, window_size_samples=window_size_samples)
 
+    if not processed_norms:
+        raise FileNotFoundError(
+            f"No valid normalization folders found in {data_path} for window size {window_size_samples}."
+        )
+
 
 def train_production_model(data_path: str, num_features_retain: int, balancing_type: str, norm_type: str,
-                           window_size_samples: int, best_model_name: str = "Random Forest") -> None:
+                           window_size_samples: int, best_model_name: str = "Random Forest",
+                           cv_splits: int = 5) -> None:
     """
     Trains the production model by performing a final hyperparameter tuning. The trained model is then evaluated on the
     test set.
@@ -190,8 +212,17 @@ def train_production_model(data_path: str, num_features_retain: int, balancing_t
 
     # evaluate production model
     if X_test is not None:
-        _evaluate_production_model(X_train, y_train, X_test, y_test, subject_ids_train, subject_ids_test, 
-                                 window_size_samples, best_model_name, cv_splits=2)
+        _evaluate_production_model(
+            X_train,
+            y_train,
+            X_test,
+            y_test,
+            subject_ids_train,
+            subject_ids_test,
+            window_size_samples,
+            best_model_name,
+            cv_splits=cv_splits
+        )
     else:
         print("Error: X_test is None after feature selection")
 
@@ -411,7 +442,36 @@ def _save_results(info_df: pd.DataFrame, estimator_name: str, num_classes: int, 
     # create results directory (if it doesn't exist)
     folder_path = create_dir(project_path, os.path.join("Results", "ML", f"{window_size_samples}_w_size", f"num_classes_{num_classes}"))
 
-    # create full file path
-    file_path = os.path.join(folder_path,f'{estimator_name}_f{num_features}_wNorm-{norm_type}.csv')
+    # normalise column names so downstream analysis can rely on them
+    save_df = info_df.copy()
+    column_renames = {
+        'fold_acc': 'test_accuracy',
+        'inner_acc': 'inner_accuracy'
+    }
+    save_df = save_df.rename(columns={k: v for k, v in column_renames.items() if k in save_df.columns})
 
-    info_df.to_csv(file_path, sep=';', index=False)
+    save_df['estimator_name'] = estimator_name
+    save_df['norm_type'] = norm_type
+    save_df['num_features'] = num_features
+    save_df['num_classes'] = num_classes
+
+    # re-order columns for readability if available
+    preferred_cols = [
+        'estimator_name',
+        'norm_type',
+        'num_classes',
+        'num_features',
+        'test_accuracy',
+        'inner_accuracy',
+        'estimator_avg_acc',
+        'estimator_std_acc'
+    ]
+
+    ordered_cols = [col for col in preferred_cols if col in save_df.columns]
+    remaining_cols = [col for col in save_df.columns if col not in ordered_cols]
+    save_df = save_df[ordered_cols + remaining_cols]
+
+    # create full file path
+    file_path = os.path.join(folder_path, f'{estimator_name}_f{num_features}_wNorm-{norm_type}.csv')
+
+    save_df.to_csv(file_path, sep=';', index=False)

@@ -4,16 +4,32 @@ HAR Pipeline Configuration
 Modify the parameters below to configure your HAR model selection and training pipeline.
 """
 
+import os
+
+
+def _parse_env_list(env_name: str, default: list[str]) -> list[str]:
+    value = os.getenv(env_name)
+    if not value:
+        return default
+    return [item.strip() for item in value.split(',') if item.strip()]
+
+
 # ================================================================================================================= #
 # DATA CONFIGURATION
 # ================================================================================================================= #
 
 # Path to your extracted features directory
 # This should contain folders like: w_500_sc_none, w_500_sc_minmax, w_500_sc_standard
-DATA_PATH = "path/to/your/extracted/features"
+DATA_PATH = os.getenv(
+    "HAR_DATA_PATH",
+    '/Volumes/USB DISK/Backup PrevOccupAI data/Prevoccupai_HAR/subject_data/output_features/extracted_features'
+)
 
 # Window size used during feature extraction
-WINDOW_SIZE_SAMPLES = 500
+WINDOW_SIZE_SAMPLES = int(os.getenv("HAR_WINDOW_SIZE", "5000"))
+
+# List of normalization folders to evaluate during model selection
+AVAILABLE_NORMALIZATIONS = _parse_env_list("HAR_AVAILABLE_NORMALIZATIONS", ["standard", "none"])
 
 # ================================================================================================================= #
 # MODEL SELECTION CONFIGURATION  
@@ -24,26 +40,26 @@ WINDOW_SIZE_SAMPLES = 500
 #   "main_classes"  - Balance main activity classes (recommended for general activity recognition)
 #   "sub_classes"   - Balance all sub-activity classes (more detailed classification)
 #   None            - No balancing applied
-BALANCING_TYPE = "main_classes"
+BALANCING_TYPE = os.getenv("HAR_BALANCING_TYPE", "main_classes")
 
 # Number of features to retain after feature selection
 # The pipeline will test multiple values, but this is used for production training
-NUM_FEATURES_RETAIN = 20
+NUM_FEATURES_RETAIN = int(os.getenv("HAR_NUM_FEATURES_RETAIN", "20"))
 
 # Best normalization scheme to use for production model
 # Options: "minmax", "standard", "none"
 # Note: The model selection will test all three, this is just for the final production model
-BEST_NORMALIZATION = "minmax"
+BEST_NORMALIZATION = os.getenv("HAR_BEST_NORMALIZATION", "minmax")
 
 # ================================================================================================================= #
 # ADVANCED CONFIGURATION (Optional)
 # ================================================================================================================= #
 
 # Cross-validation splits for production model hyperparameter tuning
-CV_SPLITS = 5
+CV_SPLITS = int(os.getenv("HAR_CV_SPLITS", "5"))
 
 # Directory to store analysis results
-RESULTS_DIR = "HAR_results"
+RESULTS_DIR = os.getenv("HAR_RESULTS_DIR", "HAR_results")
 
 # Random seed for reproducibility (should match constants.py)
 RANDOM_SEED = 42

@@ -340,7 +340,7 @@ def _balance_sub_class(class_instances_df: pd.DataFrame) -> Tuple[int, int, int]
     """
 
     # calculate the minimum per class over all subjects
-    min_instances = class_instances_df.min(axis=0)
+    min_instances = class_instances_df.min(axis=0) 
     min_instances.index = min_instances.index.astype(int)
 
     # get the number of instances belonging to the walk and stand subclasses

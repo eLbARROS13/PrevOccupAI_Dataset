@@ -183,13 +183,18 @@ def extract_mban_features(data_path: str, features_data_path: str, activities: O
             print(f"# Total windows for {participant_idx}: {len(participant_features_df)}")
             _save_subject_features(participant_features_df, participant_idx, output_path, output_file_type)
 
-            # Update class instance counts
+            # Update class instance counts by subject
             main_labels = participant_features_df[MAIN_LABEL_KEY].values
             sub_labels = participant_features_df[SUB_LABEL_KEY].values
             
+            # Initialize subject in json_dict if not exists
+            if participant_idx not in json_dict:
+                json_dict[participant_idx] = {}
+            
+            # Count instances for this participant
             for main_label, sub_label in zip(main_labels, sub_labels):
-                key = f"{main_label}_{sub_label}"
-                json_dict[key] = json_dict.get(key, 0) + 1
+                sub_key = str(sub_label)
+                json_dict[participant_idx][sub_key] = json_dict[participant_idx].get(sub_key, 0) + 1
 
     # Save metadata
     print(f"\n# Saving metadata and class instances")
@@ -199,7 +204,7 @@ def extract_mban_features(data_path: str, features_data_path: str, activities: O
     print(f"# Feature extraction complete!")
     print(f"# Output directory: {output_path}")
     print(f"# Participants processed: {len(participant_files)}")
-    print(f"# Total class instances: {sum(json_dict.values())}")
+    print(f"# Total participants with data: {len(json_dict)}")
     print(f"#======================================================================#")
 
 
@@ -455,7 +460,6 @@ def load_mban_data(full_file_path: str) -> Tuple[np.ndarray, List[str]]:
         print(f"❌ ERROR: Unexpected error reading file {full_file_path}")
         print(f"❌ Reason: {e}")
         raise
-
 
 def extract_tsfel_features(windowed_data: np.ndarray, sensor_names: List[str], features_dict: Dict[Any, Any],
                            fs: int = 1000) -> pd.DataFrame:
@@ -881,14 +885,35 @@ def _pre_process_mban_sensors(data_array: np.ndarray, fs: int = 1000) -> np.ndar
     return processed_data
 
 
-def save_class_instances_json(json_dict: Dict[str, int], feature_names: List[str], output_path: str) -> None:
+def save_class_instances_json(json_dict: Dict[str, Dict[str, int]], feature_names: List[str], output_path: str) -> None:
     """
     Saves the class instances and feature names to a JSON file.
-    :param json_dict: dictionary containing class instance counts
+    Calculates main class counts as sums of their subclass counts.
+    :param json_dict: dictionary containing class instance counts by subject
     :param feature_names: list of feature names
     :param output_path: path where the JSON file should be saved
     :return: None
     """
+    
+    # Add main class counts as sums of their subclass counts
+    for subject_id, counts in json_dict.items():
+        # Calculate main class counts
+        # CLASS_SIT = 0 (no subclasses, already counted correctly)
+        # CLASS_STAND = 1, subclasses: 3, 4, 5, 6
+        # CLASS_WALK = 2, subclasses: 7, 8, 9, 10, 11
+        
+        stand_subclasses = ['3', '4', '5', '6']  # STAND_STILL, STAND_TALK, STAND_COFFEE, STAND_FOLDERS
+        walk_subclasses = ['7', '8', '9', '10', '11']  # WALK_SLOW, WALK_MEDIUM, WALK_FAST, WALK_STAIRS_UP, WALK_STAIRS_DOWN
+        
+        # Calculate STAND main class count (sum of subclasses)
+        stand_total = sum(counts.get(sub, 0) for sub in stand_subclasses)
+        if stand_total > 0:
+            counts['1'] = stand_total  # CLASS_STAND = 1
+        
+        # Calculate WALK main class count (sum of subclasses)  
+        walk_total = sum(counts.get(sub, 0) for sub in walk_subclasses)
+        if walk_total > 0:
+            counts['2'] = walk_total  # CLASS_WALK = 2
     
     # create the complete dictionary with feature names and class instances
     complete_dict = {
@@ -899,7 +924,7 @@ def save_class_instances_json(json_dict: Dict[str, int], feature_names: List[str
     # save the json file
     json_file_path = os.path.join(output_path, CLASS_INSTANCES_JSON)
     with open(json_file_path, "w") as json_file:
-        json.dump(complete_dict, json_file)
+        json.dump(complete_dict, json_file, indent=2)
 
 
 

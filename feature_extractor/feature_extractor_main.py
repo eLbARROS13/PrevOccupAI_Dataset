@@ -7,7 +7,7 @@ if __name__ == '__main__':
         activities=['sitting', 'walking', 'cabinets', 'stairs', 'standing'],  # Activities to process
         fs=1000,                                          # Sampling rate for mBAN
         window_size=5,                                  # Window size in seconds, changed from 0.5s to 5s
-        overlap=0.5,                                      # Window overlap (0.5 = 50%)
-        window_scaler='minmax',                           # Optional: 'minmax', 'standard', or None
+        overlap=0.5,                                   # Window overlap (0.5 = 50%)
+        window_scaler=None,                             # Optional: 'minmax', 'standard', or None
         output_file_type='.npy'                           # Output format: '.npy' or '.csv'
     )
